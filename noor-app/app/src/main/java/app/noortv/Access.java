@@ -3,8 +3,6 @@ package app.noortv;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.security.SecureRandom;
 
 /**
@@ -33,7 +31,8 @@ final class Access {
     static synchronized String newCode(Context c) {
         String code = String.format(java.util.Locale.US, "%06d", new SecureRandom().nextInt(1_000_000));
         // the guests' code goes with it: a new one is made the next time it is asked for
-        p(c).edit().putString("code", code).putLong("codeAt", System.currentTimeMillis()).remove("guest").commit();
+        p(c).edit().putString("code", code).putLong("codeAt", System.currentTimeMillis()).remove("guest")
+                .remove("famSess").remove("guestSess").commit();
         return code;
     }
 
@@ -45,13 +44,14 @@ final class Access {
         long at = p.getLong("guestAt", 0);
         if (g == null || g.equals(p.getString("code", "")) || System.currentTimeMillis() - at > DAY) {
             g = String.format(java.util.Locale.US, "%06d", new SecureRandom().nextInt(1_000_000));
-            p.edit().putString("guest", g).putLong("guestAt", System.currentTimeMillis()).commit();
+            p.edit().putString("guest", g).putLong("guestAt", System.currentTimeMillis()).remove("guestSess").commit();
         }
         return g;
     }
 
-    static String guestSession(Context c, String key) {
-        return hash(key + ":guest:" + guestCode(c));
+    static synchronized String guestSession(Context c, String key) {
+        guestCode(c);   // a code that changed by itself takes its session with it
+        return token(c, "guestSess");
     }
 
     /** When the guests' code changes by itself (the family's does not). */
@@ -60,20 +60,27 @@ final class Access {
         return p(c).getLong("guestAt", 0) + DAY;
     }
 
-    /** The session the code gives: a part of the address that only someone who entered the code has. */
-    static String session(Context c, String key) {
-        return hash(key + ":" + code(c));
+    /**
+     * The session the code gives: a part of the address that only someone who entered the code has. A random token
+     * kept on the TV (not worked out from the code, so it cannot be guessed from the address and tried code by code);
+     * a new family code makes a new one, and every phone enters the code again.
+     */
+    static synchronized String session(Context c, String key) {
+        code(c);
+        return token(c, "famSess");
     }
 
-    private static String hash(String text) {
-        try {
-            byte[] d = MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
-            StringBuilder b = new StringBuilder();
-            for (int i = 0; i < 10; i++) b.append(String.format("%02x", d[i]));
-            return b.toString();
-        } catch (Exception e) {
-            return "x" + Integer.toHexString(text.hashCode());
+    private static String token(Context c, String name) {
+        String t = p(c).getString(name, null);
+        if (t == null) {
+            byte[] b = new byte[16];
+            new SecureRandom().nextBytes(b);
+            StringBuilder h = new StringBuilder();
+            for (byte x : b) h.append(String.format("%02x", x));
+            t = h.toString();
+            p(c).edit().putString(name, t).commit();
         }
+        return t;
     }
 
     /** The session for this code, "no" when it is wrong, "locked" after too many wrong ones. */
@@ -85,7 +92,7 @@ final class Access {
             return session(c, key);
         }
         if (typed.trim().equals(guestCode(c))) {
-            fails = 0;
+            // not a reset of the wrong tries: a guest could otherwise try the family's code without end
             return guestSession(c, key);
         }
         if (++fails >= 8) {
@@ -108,7 +115,7 @@ final class Access {
             return session(c, key);
         }
         if (typed.trim().equals(guestCode(c))) {
-            fails = 0;
+            // not a reset of the wrong tries: a guest could otherwise try the family's code without end
             return guestSession(c, key);
         }
         if (++fails >= 8) {

@@ -30,7 +30,7 @@ final class CharadesGame {
 
     private static List<String[]> bank;
     private static SharedPreferences prefs;
-    private static final Random random = new Random();
+    private static final Random random = new java.security.SecureRandom();
 
     private static String phase = END;
     private static long roundMs = 60_000;

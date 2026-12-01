@@ -186,7 +186,8 @@ final class WhoGame {
             return "right";
         }
         questions++;
-        log.add(new String[]{who, text.trim(), "wrong"});
+        String t = text.trim();
+        log.add(new String[]{who, t.length() > 80 ? t.substring(0, 80) : t, "wrong"});
         if (questions >= MAX_QUESTIONS) reveal("");
         version++;
         return "wrong";

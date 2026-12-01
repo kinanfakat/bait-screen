@@ -363,7 +363,8 @@ public class MessageServer extends Service {
                 return;
             }
             if (end < 0) {
-                redirect(s.getOutputStream(), "/" + KEY + "/s/" + session + "/");
+                // back to the caller's own session (a guest's stays a guest's)
+                redirect(s.getOutputStream(), "/" + KEY + "/s/" + got + "/");
                 return;
             }
             route = rest;
