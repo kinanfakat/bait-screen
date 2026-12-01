@@ -325,6 +325,8 @@ public class Adhan extends BroadcastReceiver {
         schedule(app);
         if (late) {
             Health.missed(app, prayer, at, "وصل المنبّه متأخراً");
+            // this TV holds alarms back in standby: keep its chip awake from now on (MessageServer.standbyWake)
+            app.getSharedPreferences("adhan", Context.MODE_PRIVATE).edit().putBoolean("standbyWake", true).apply();
             return;
         }
         if (Health.clockBad) {

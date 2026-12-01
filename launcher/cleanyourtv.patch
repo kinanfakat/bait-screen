@@ -56,7 +56,7 @@ index 1db6b02..1879070 100644
      static boolean valid(String id) {
          if (LOCAL.equals(id)) return true;
 diff --git a/launcher/app/src/main/AndroidManifest.xml b/launcher/app/src/main/AndroidManifest.xml
-index ca18afa..12fb4b0 100644
+index ca18afa..cde67a0 100644
 --- a/launcher/app/src/main/AndroidManifest.xml
 +++ b/launcher/app/src/main/AndroidManifest.xml
 @@ -7,6 +7,11 @@
@@ -71,7 +71,16 @@ index ca18afa..12fb4b0 100644
      <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
      <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
      <!-- Needed since Android 10 to read the Wi-Fi network name for the network pill. Never requested at
-@@ -111,6 +116,19 @@
+@@ -65,6 +70,8 @@
+         <package android:name="com.xiaomi.mitv.settings" />
+         <package android:name="com.tcl.settings" />
+         <package android:name="com.amazon.tv.launcher" />
++        <!-- شاشة البيت: the adhan app, to read which muezzin recordings it carries -->
++        <package android:name="app.noortv.kahf" />
+         <!-- Coocaa OS sources for the Inputs menu (coocaa_sources); see CoocaaSources. -->
+         <provider android:authorities="com.skyworth.tv.provider" />
+         <provider android:authorities="com.skyworth.tv.sdk.provider" />
+@@ -111,6 +118,19 @@
              android:exported="false"
              android:excludeFromRecents="true"
              android:screenOrientation="landscape" />
@@ -6384,10 +6393,10 @@ index 0000000..66a92bb
 +}
 diff --git a/launcher/app/src/main/java/com/gathin/tvhome/NoorSettingsActivity.java b/launcher/app/src/main/java/com/gathin/tvhome/NoorSettingsActivity.java
 new file mode 100644
-index 0000000..696ada4
+index 0000000..fbeaf3e
 --- /dev/null
 +++ b/launcher/app/src/main/java/com/gathin/tvhome/NoorSettingsActivity.java
-@@ -0,0 +1,453 @@
+@@ -0,0 +1,468 @@
 +package com.gathin.tvhome;
 +
 +import android.app.Activity;
@@ -6569,10 +6578,25 @@ index 0000000..696ada4
 +            p.edit().putInt("adhan", i).apply();
 +            prefs.pushToNoorApp(this);
 +        });
-+        choice("المؤذن", NoorPrefs.MUEZZIN_NAMES, () -> indexOf(NoorPrefs.MUEZZINS, prefs.muezzin(), 0), i -> {
-+            p.edit().putString("muezzin", NoorPrefs.MUEZZINS[i]).apply();
-+            prefs.pushToNoorApp(this);
-+        });
++        // only the muezzins whose recording is in the adhan app (an install may carry one, or none)
++        java.util.List<String> ids = new java.util.ArrayList<>(), names = new java.util.ArrayList<>();
++        try {
++            android.content.res.Resources kahf = getPackageManager().getResourcesForApplication("app.noortv.kahf");
++            for (int m = 0; m < NoorPrefs.MUEZZINS.length; m++) {
++                if (kahf.getIdentifier("adhan_" + NoorPrefs.MUEZZINS[m], "raw", "app.noortv.kahf") != 0) {
++                    ids.add(NoorPrefs.MUEZZINS[m]);
++                    names.add(NoorPrefs.MUEZZIN_NAMES[m]);
++                }
++            }
++        } catch (Exception ignored) {
++        }
++        if (ids.size() > 1) {
++            String[] idArr = ids.toArray(new String[0]);
++            choice("المؤذن", names.toArray(new String[0]), () -> indexOf(idArr, prefs.muezzin(), 0), i -> {
++                p.edit().putString("muezzin", idArr[i]).apply();
++                prefs.pushToNoorApp(this);
++            });
++        }
 +        // one button: ▶ plays the chosen muezzin, ■ stops it; leaving this page stops it too
 +        TextView[] testRow = new TextView[1];
 +        testRow[0] = action("▶  جرّب الأذان الحين", () -> {

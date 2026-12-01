@@ -6,7 +6,7 @@ set -e
 . "$(dirname "$0")/env.sh"; tv_addr "$1"
 cd "$(dirname "$0")/../noor-app"
 sdk_props
-[ -f app/src/kahf/res/raw/adhan.mp3 ] || echo "ℹ️ no adhan recording (tools/fetch-adhan.sh): the adhan will show without sound"
+ls app/src/kahf/res/raw/adhan*.mp3 >/dev/null 2>&1 || echo "ℹ️ no adhan recording (tools/fetch-adhan.sh): the adhan will show without sound"
 bash ./gradlew -q assembleRelease
 failed=""
 for f in kahf baqara sabah masa ruqya yasin mulk radio wird nawm week hifz hadith status apps matches deen house games control; do

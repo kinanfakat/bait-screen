@@ -118,7 +118,7 @@ public class AdhanScreen extends Activity {
     }
 
     private void tick() {
-        if (isFinishing()) return;
+        if (isFinishing() || closing) return;
         if (left > 0) {
             line.setText("التلفزيون رح يرجع ينطفي بعد " + left + " ثانية\nاضغط أي زر ليضل شغّال");
             if (left % 5 == 0) Adhan.hushStray(this);
@@ -141,14 +141,25 @@ public class AdhanScreen extends Activity {
         h.postDelayed(this::finish, 60_000);
     }
 
+    /** A key pressed down on this screen (not one held from before it came up). */
+    private boolean keyDown, closing;
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
-        if (e.getAction() == KeyEvent.ACTION_UP) {
+        if (closing) return true;   // the rest of a press held down, or a second press: not for the app underneath
+        if (e.getAction() == KeyEvent.ACTION_DOWN) {
+            if (e.getRepeatCount() == 0) keyDown = true;
+            return true;
+        }
+        if (e.getAction() == KeyEvent.ACTION_UP && keyDown) {
             // someone is there: stop the adhan and give the TV back as it was
             dismissed = true;
+            closing = true;
             Adhan.stopNow();
             Adhan.restoreScreenTimeout(this);
-            finish();
+            line.setText("");
+            // a moment before going: a held or doubled press would otherwise open whatever is behind (a card, a video)
+            h.postDelayed(this::finish, 900);
         }
         return true;
     }

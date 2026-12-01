@@ -205,13 +205,23 @@ public class MessageServer extends Service {
      * keeps the chip awake, so the alarm comes on time and can switch the TV on; with the screen on it is let go.
      * Screen off is also when a screen timeout the adhan shortened to put the TV back to sleep is set back.
      */
+    /**
+     * Only where it is needed: a Philips (TP Vision) TV, whose firmware holds alarms back, or a TV where an adhan alarm
+     * has already come late (Adhan marks it). Elsewhere the chip sleeps in standby as it should, saving power.
+     */
+    static boolean standbyWake(Context c) {
+        String maker = (android.os.Build.MANUFACTURER + " " + android.os.Build.BRAND).toLowerCase(java.util.Locale.US);
+        if (maker.contains("philips") || maker.contains("tpv")) return true;
+        return c.getSharedPreferences("adhan", Context.MODE_PRIVATE).getBoolean("standbyWake", false);
+    }
+
     private void keepAwakeInStandby() {
         android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
         standby = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "noortv:standby");
         standby.setReferenceCounted(false);
         Adhan.restoreScreenTimeout(this);
         Adhan.restoreLeftover(this);
-        if (!pm.isInteractive()) standby.acquire();
+        if (!pm.isInteractive() && standbyWake(this)) standby.acquire();
         // our own clock for the adhan: the chip is kept awake in standby, so this runs on time when alarms do not
         android.os.Handler clock = new android.os.Handler(android.os.Looper.getMainLooper());
         clock.post(new Runnable() {
@@ -241,7 +251,9 @@ public class MessageServer extends Service {
             @Override
             public void onReceive(Context c, Intent i) {
                 Adhan.restoreScreenTimeout(c);
-                if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) standby.acquire();
+                if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
+                    if (standbyWake(c)) standby.acquire();
+                }
                 else if (standby.isHeld()) standby.release();
             }
         }, f);
