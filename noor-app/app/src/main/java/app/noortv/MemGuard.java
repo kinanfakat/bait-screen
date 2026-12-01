@@ -138,7 +138,7 @@ final class MemGuard {
             Thread.sleep(6000);
             int after = availMb();
             Adhan.log(c, "memguard " + why + (adb ? "" : " (no adb)") + ": free " + before + " → " + after + " MB");
-            p(c).edit().putString("last", new SimpleDateFormat("MM-dd HH:mm", Locale.US).format(new Date())
+            p(c).edit().putBoolean("noAdb", !adb).putString("last", new SimpleDateFormat("MM-dd HH:mm", Locale.US).format(new Date())
                     + " · " + before + " ← " + after + " ميغا").apply();
         } catch (Exception e) {
             Adhan.log(c, "memguard clean: " + e);
@@ -217,7 +217,10 @@ final class MemGuard {
     /** For the status screen. */
     static String report(Context c) {
         String last = p(c).getString("last", "");
-        return "الذاكرة المتاحة: " + availMb() + " ميغا" + (last.isEmpty() ? "" : (char) 10 + "آخر تنظيف: " + last);
+        String warn = p(c).getBoolean("noAdb", false)
+                ? (char) 10 + "⚠️ التطبيق مو قادر يتصل بالتلفزيون من جوّا (بعد تحديث أو إعادة ضبط):"
+                  + " افتح «ماوس وريموت» بصفحة الجوال، ووافق على التلفزيون بـ«السماح دائماً»" : "";
+        return "الذاكرة المتاحة: " + availMb() + " ميغا" + (last.isEmpty() ? "" : (char) 10 + "آخر تنظيف: " + last) + warn;
     }
 
     private MemGuard() {

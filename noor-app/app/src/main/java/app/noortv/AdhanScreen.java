@@ -143,12 +143,17 @@ public class AdhanScreen extends Activity {
 
     /** A key pressed down on this screen (not one held from before it came up). */
     private boolean keyDown, closing;
+    /** When it first came up in front (uptime). */
+    private long upSince;
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         if (closing) return true;   // the rest of a press held down, or a second press: not for the app underneath
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
-            if (e.getRepeatCount() == 0) keyDown = true;
+            // not in the first moment it is up: a key meant for what was there before (or the Back that answers
+            // Philips' switch-off countdown) would otherwise stop the adhan it never saw
+            boolean fresh = upSince == 0 || android.os.SystemClock.uptimeMillis() - upSince < 1500;
+            if (e.getRepeatCount() == 0 && !fresh) keyDown = true;
             return true;
         }
         if (e.getAction() == KeyEvent.ACTION_UP && keyDown) {
@@ -169,6 +174,7 @@ public class AdhanScreen extends Activity {
     protected void onResume() {
         super.onResume();
         front = true;
+        if (upSince == 0) upSince = android.os.SystemClock.uptimeMillis();
     }
 
     @Override

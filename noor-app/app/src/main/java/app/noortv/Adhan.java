@@ -485,10 +485,21 @@ public class Adhan extends BroadcastReceiver {
      * film or a channel left playing goes on by itself, loud, as soon as the adhan gives the sound back (a Fajr woke
      * the whole house that way). So: the player paused, and Home put in front of it (under the adhan's screen).
      */
+    private static boolean runQuiet(Context app, String cmd) {
+        return LocalAdb.runQuiet(app, cmd);
+    }
+
     static void quiet(Context app) {
         try {
             String top = topApp(app);
-            if (top != null && !HOME.equals(top) && !top.startsWith("app.noortv.")) {
+            if (top != null && top.startsWith("org.droidtv.tvpowermanager")
+                    && runQuiet(app, "input keyevent KEYCODE_BACK")) {
+                // Philips: a TV switched on by an app shows its own «switching off» countdown, and Home put over it
+                // leaves the countdown running (it came back over the adhan minutes later). Back answers it, as the
+                // remote would, and the TV stays on for the notice and the adhan.
+                log(app, "woke with the Philips switch-off countdown: answered with Back");
+                android.os.SystemClock.sleep(700);
+            } else if (top != null && !HOME.equals(top) && !top.startsWith("app.noortv.")) {
                 log(app, "woke with " + top + " in front: paused, Home in front of it");
                 if (LocalAdb.ready()) LocalAdb.run(app, "input keyevent KEYCODE_MEDIA_PAUSE");
                 else app.getSystemService(AudioManager.class).dispatchMediaKeyEvent(

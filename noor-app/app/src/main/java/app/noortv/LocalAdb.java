@@ -65,6 +65,16 @@ final class LocalAdb {
         start(c);
     }
 
+    /** A command for the TV's own housekeeping: only where the TV allowed the bridge before (never asks). */
+    static synchronized boolean runQuiet(Context c, String cmd) {
+        Context app = c.getApplicationContext();
+        boolean before = new java.io.File(app.getFilesDir(), "adbkey").exists();
+        if (!app.getSharedPreferences("localadb", Context.MODE_PRIVATE).getBoolean("allowed", before)) return false;
+        queue.offer(cmd);
+        start(app);
+        return true;
+    }
+
     /** Connects (and asks for the TV's leave the first time) without a command. */
     static synchronized void start(Context c) {
         if (worker != null && worker.isAlive()) return;
