@@ -320,7 +320,9 @@ public class MessageServer extends Service {
         // the bare address (what a tunnel's link or QR code opens): the door, for guests only. Their code leads to
         // the games; the family's code works only with the whole private link.
         if (path.equals("/") || path.isEmpty()) {
-            CodeOnScreen.show(this, false);   // the family's code: it opens everything here too
+            // the guests' code: anyone in the room can read the screen. The family types its own code from memory
+            // (it works here too) or opens the whole link
+            CodeOnScreen.show(this, true);
             reply(s.getOutputStream(), "text/html", DOOR);
             return;
         }
