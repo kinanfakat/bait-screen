@@ -1,0 +1,29 @@
+# Builds everything a family's laptop builds at install, on every change: if this goes red, the install would fail too.
+name: build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Scripts parse
+        run: for f in tools/*.sh; do bash -n "$f"; done
+      - name: Theme builder
+        run: python3 tools/make-theme.py damascus /tmp/theme && python3 -c "import json;c=json.load(open('/tmp/theme/config.json'));assert 'noor_place' in c"
+      - name: Apps (every flavor)
+        working-directory: noor-app
+        run: bash ./gradlew -q assembleRelease
+      - name: Home screen (CleanYourTV with this project's patch)
+        run: |
+          git clone -q https://github.com/Gathin23/cleanyourtv /tmp/cleanyourtv
+          cd /tmp/cleanyourtv
+          git checkout -q "$(tr -d '\r\n ' < "$GITHUB_WORKSPACE/launcher/BASE_COMMIT")"
+          git apply "$GITHUB_WORKSPACE/launcher/cleanyourtv.patch"
+          cd launcher && bash ./gradlew -q assembleRelease
