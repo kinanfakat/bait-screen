@@ -72,6 +72,13 @@ public class Reminder extends BroadcastReceiver {
             Adhan.stopNow();
             return;
         }
+        if ("app.noortv.LOCAL_ADB".equals(i.getAction())) {
+            // at install (or after the TV forgot its allowed devices): ask once, on the TV, to allow the app's own
+            // bridge; the owner answers with the remote («السماح دائماً»)
+            Adhan.log(c, "local adb: asking the TV");
+            LocalAdb.start(c.getApplicationContext());
+            return;
+        }
         if (NoorConfig.ACTION.equals(i.getAction())) {
             // from the launcher's Noor control center: keep the choices, then schedule again with them
             NoorConfig.save(c, i);

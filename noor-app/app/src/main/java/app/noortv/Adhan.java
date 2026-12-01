@@ -471,7 +471,10 @@ public class Adhan extends BroadcastReceiver {
             public void run() {
                 boolean on = withSound ? playing() : AdhanScreen.open() && android.os.SystemClock.uptimeMillis() < until;
                 if (!on || AdhanScreen.dismissed()) return;
-                if (!AdhanScreen.inFront()) AdhanScreen.show(app, text, fromStandby, false);
+                if (!AdhanScreen.inFront()) {
+                    log(app, "adhan screen brought back over " + topApp(app));
+                    AdhanScreen.show(app, text, fromStandby, false);
+                }
                 h.postDelayed(this, 2500);
             }
         }, 2500);
@@ -716,6 +719,13 @@ public class Adhan extends BroadcastReceiver {
             }
             try (java.io.FileOutputStream o = new java.io.FileOutputStream(f, true)) {
                 o.write((clock(System.currentTimeMillis()) + "  " + line + "\n").getBytes("UTF-8"));
+            }
+            // a copy in the app's folder on the TV's storage, so the laptop can read it with adb when something
+            // went wrong (no phone link needed); only times and events, nothing private
+            java.io.File ext = c.getApplicationContext().getExternalFilesDir(null);
+            if (ext != null) {
+                java.nio.file.Files.copy(f.toPath(), new java.io.File(ext, "adhan.log").toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             }
         } catch (Exception ignored) {
         }

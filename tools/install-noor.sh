@@ -28,5 +28,8 @@ adb -s "$D" shell appops set app.noortv.kahf SCHEDULE_EXACT_ALARM allow >/dev/nu
 adb -s "$D" shell pm grant app.noortv.kahf android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
 sleep 8 # Android restarts the app right after an update, so start it once that has settled
 adb -s "$D" shell am broadcast -n app.noortv.kahf/app.noortv.Reminder >/dev/null
+# the app's own bridge (closing a player left on at night, the sleep key after the adhan): the TV asks once
+adb -s "$D" shell am broadcast -a app.noortv.LOCAL_ADB -n app.noortv.kahf/app.noortv.Reminder >/dev/null
+echo "📺 on the TV: «Allow debugging?» → tick «Always allow» and press Allow"
 [ -n "$failed" ] && echo "⚠️ not installed:$failed (often: not enough storage on the TV)"
 echo "Phone page: http://$IP:8080  (the code to enter shows on the TV)"

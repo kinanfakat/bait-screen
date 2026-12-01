@@ -152,6 +152,7 @@ public class AdhanScreen extends Activity {
             return true;
         }
         if (e.getAction() == KeyEvent.ACTION_UP && keyDown) {
+            Adhan.log(this, "adhan screen: key " + KeyEvent.keyCodeToString(e.getKeyCode()) + " stops it");
             // someone is there: stop the adhan and give the TV back as it was
             dismissed = true;
             closing = true;
@@ -179,6 +180,10 @@ public class AdhanScreen extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
+        // something else came over it (diary: what, while the adhan still plays or not)
+        if (!isFinishing() && !sleeping) {
+            Adhan.log(this, "adhan screen covered by " + Adhan.topApp(this) + (Adhan.playing() ? " (adhan playing)" : ""));
+        }
         // the screen went off on its way back to standby: done
         if (sleeping) finish();
     }
@@ -186,6 +191,8 @@ public class AdhanScreen extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        Adhan.log(this, "adhan screen closed" + (closing ? " (key)" : ending ? " (after the adhan)" : "")
+                + (Adhan.playing() ? " while the adhan still plays" : ""));
         h.removeCallbacksAndMessages(null);
         if (shown == this) {
             shown = null;
