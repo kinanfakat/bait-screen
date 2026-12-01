@@ -291,13 +291,29 @@ public class MessageServer extends Service {
             // several phones at once (the quiz polls every second), and a phone that opens a connection and
             // sends nothing no longer holds up the others
             java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(8);
+            // one device may hold at most four of the eight at once: a slow or stuck one cannot shut the others out
+            java.util.Map<String, Integer> open = new java.util.HashMap<>();
             while (true) {
                 Socket s = server.accept();
+                String ip = s.getInetAddress().getHostAddress();
+                synchronized (open) {
+                    int n = open.getOrDefault(ip, 0);
+                    if (n >= 4) {
+                        try { s.close(); } catch (Exception ignored) { }
+                        continue;
+                    }
+                    open.put(ip, n + 1);
+                }
                 pool.execute(() -> {
                     try (Socket c = s) {
                         c.setSoTimeout(8000);
                         handle(c);
                     } catch (Exception ignored) {
+                    } finally {
+                        synchronized (open) {
+                            int n = open.getOrDefault(ip, 1) - 1;
+                            if (n <= 0) open.remove(ip); else open.put(ip, n);
+                        }
                     }
                 });
             }
@@ -312,6 +328,13 @@ public class MessageServer extends Service {
         String first = head.split("\r\n", 2)[0];
         String[] parts = first.split(" ");
         String path = parts.length > 1 ? parts[1] : "";
+        // a command sent by another website's page (opened on a phone or on the TV's browser): refused. The phone
+        // page's own requests come from the same address as the TV's, or say nothing about where they come from
+        if (first.startsWith("POST ") && !sameOrigin(head)) {
+            forbidden(s.getOutputStream());
+            return;
+        }
+        final String ip = s.getInetAddress().getHostAddress();
         final String KEY = key(this);   // one key for the whole request, even if a new one is made meanwhile
         if (path.equals("/" + KEY)) {
             redirect(s.getOutputStream(), "/" + KEY + "/");
@@ -327,7 +350,7 @@ public class MessageServer extends Service {
             return;
         }
         if (path.equals("/auth") && first.startsWith("POST ")) {
-            String r = Access.enterGuest(this, KEY, readBody(in, head));
+            String r = Access.enterGuest(this, KEY, readBody(in, head), ip);
             if (r.length() > 6) CodeOnScreen.hide();
             else CodeOnScreen.show(this, true);
             reply(s.getOutputStream(), "text/plain", r.length() > 6 ? KEY + "/s/" + r : r);
@@ -371,7 +394,7 @@ public class MessageServer extends Service {
             }
             route = rest;
         } else if (route.equals("auth") && first.startsWith("POST ")) {
-            String r = Access.enter(this, KEY, readBody(in, head));
+            String r = Access.enter(this, KEY, readBody(in, head), ip);
             // in: the code leaves the screen; wrong: it is shown again for whoever holds the phone
             if (r.length() > 6) CodeOnScreen.hide();
             else CodeOnScreen.show(this, false);
@@ -836,10 +859,25 @@ public class MessageServer extends Service {
         }).start(), 30_000);
     }
 
+    /** No Origin header, or one that names this very address (http://<Host>). */
+    private static boolean sameOrigin(String head) {
+        String origin = null, host = null;
+        for (String line : head.split("\n")) {
+            line = line.trim();
+            String l = line.toLowerCase(java.util.Locale.US);
+            if (l.startsWith("origin:")) origin = line.substring(7).trim();
+            else if (l.startsWith("host:")) host = line.substring(5).trim();
+        }
+        if (origin == null) return true;
+        return host != null && (origin.equalsIgnoreCase("http://" + host) || origin.equalsIgnoreCase("https://" + host));
+    }
+
     private static String readHead(InputStream in) throws Exception {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         int c, state = 0;
+        long until = System.currentTimeMillis() + 10_000;   // a whole header in ten seconds, not a byte every seven
         while ((c = in.read()) != -1 && b.size() < 8192) {
+            if (System.currentTimeMillis() > until) throw new java.io.IOException("slow header");
             b.write(c);
             state = (c == '\r' && (state == 0 || state == 2)) || (c == '\n' && (state == 1 || state == 3)) ? state + 1 : 0;
             if (state == 4) break;
@@ -852,9 +890,11 @@ public class MessageServer extends Service {
         for (String line : head.split("\r\n")) {
             if (line.toLowerCase().startsWith("content-length:")) len = Integer.parseInt(line.substring(15).trim());
         }
-        byte[] body = new byte[Math.min(len, 65536)];
+        byte[] body = new byte[Math.max(0, Math.min(len, 65536))];
         int got = 0;
+        long until = System.currentTimeMillis() + 20_000;
         while (got < body.length) {
+            if (System.currentTimeMillis() > until) throw new java.io.IOException("slow body");
             int r = in.read(body, got, body.length - got);
             if (r < 0) break;
             got += r;

@@ -14,8 +14,12 @@ import java.security.SecureRandom;
  */
 final class Access {
     private static final long DAY = 24 * 60 * 60_000L;
-    private static int fails;
-    private static long lockedUntil;
+    /** Wrong codes per device (its address): eight lock that device for ten minutes, not the whole house. */
+    private static final java.util.Map<String, int[]> fails = new java.util.HashMap<>();
+    private static final java.util.Map<String, Long> lockedUntil = new java.util.HashMap<>();
+    /** And for everyone together, a higher ceiling (many devices trying in turn): 40 in ten minutes. */
+    private static int allFails;
+    private static long allSince, allLockedUntil;
 
     private static SharedPreferences p(Context c) {
         return c.getApplicationContext().getSharedPreferences("phone", Context.MODE_PRIVATE);
@@ -84,43 +88,42 @@ final class Access {
     }
 
     /** The session for this code, "no" when it is wrong, "locked" after too many wrong ones. */
-    static synchronized String enter(Context c, String key, String typed) {
-        long now = System.currentTimeMillis();
-        if (now < lockedUntil) return "locked";
-        if (typed.trim().equals(code(c))) {
-            fails = 0;
-            return session(c, key);
-        }
-        if (typed.trim().equals(guestCode(c))) {
-            // not a reset of the wrong tries: a guest could otherwise try the family's code without end
-            return guestSession(c, key);
-        }
-        if (++fails >= 8) {
-            fails = 0;
-            lockedUntil = now + 10 * 60_000L;
-            return "locked";
-        }
-        return "no";
+    static String enter(Context c, String key, String typed, String ip) {
+        return check(c, key, typed, ip);
     }
 
     /**
      * The bare address (192.168.x.x:8080, what the family types from memory): the guests' code gives the games, and
      * the family's code gives everything, as on the whole link. "no" or "locked" otherwise.
      */
-    static synchronized String enterGuest(Context c, String key, String typed) {
+    static String enterGuest(Context c, String key, String typed, String ip) {
+        return check(c, key, typed, ip);
+    }
+
+    private static synchronized String check(Context c, String key, String typed, String ip) {
         long now = System.currentTimeMillis();
-        if (now < lockedUntil) return "locked";
-        if (typed.trim().equals(code(c))) {
-            fails = 0;
+        if (now < allLockedUntil || now < lockedUntil.getOrDefault(ip, 0L)) return "locked";
+        String t = typed.trim();
+        if (t.equals(code(c))) {
+            fails.remove(ip);
             return session(c, key);
         }
-        if (typed.trim().equals(guestCode(c))) {
+        if (t.equals(guestCode(c))) {
             // not a reset of the wrong tries: a guest could otherwise try the family's code without end
             return guestSession(c, key);
         }
-        if (++fails >= 8) {
-            fails = 0;
-            lockedUntil = now + 10 * 60_000L;
+        int[] f = fails.computeIfAbsent(ip, k -> new int[1]);
+        if (++f[0] >= 8) {
+            fails.remove(ip);
+            lockedUntil.put(ip, now + 10 * 60_000L);
+            return "locked";
+        }
+        if (now - allSince > 10 * 60_000L) {
+            allSince = now;
+            allFails = 0;
+        }
+        if (++allFails >= 40) {
+            allLockedUntil = now + 10 * 60_000L;
             return "locked";
         }
         return "no";
