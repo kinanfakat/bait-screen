@@ -1,54 +1,65 @@
 #!/bin/bash
 # A check-up of شاشة البيت on the TV, read from the laptop, changing nothing: are the apps there and alive, is the next
 # adhan set, did any adhan come late or get missed, can the app reach the TV from inside, did anything crash.
+# The messages are in Arabic, for the family; the fixes it suggests are commands for Claude to run.
 # Usage: tools/doctor.sh <tv-ip>[:port]
 . "$(dirname "$0")/env.sh"; tv_addr "$1"
 ok()   { echo "✅ $*"; }
 warn() { echo "⚠️  $*"; }
 bad()  { echo "⛔ $*"; }
 sh()   { adb -s "$D" shell "$@" 2>/dev/null | tr -d '\r'; }
+PRAYERS=(الفجر الظهر العصر المغرب العشاء)
+prayer() { local i="$1"; [ "$i" -ge 0 ] 2>/dev/null && [ "$i" -le 4 ] && echo "${PRAYERS[$i]}" || echo "أذان"; }
 
 echo "شاشة البيت · فحص التلفزيون $D"
-echo "Android $(sh getprop ro.build.version.release) · $(sh getprop ro.product.manufacturer) $(sh getprop ro.product.model)"
+echo "أندرويد $(sh getprop ro.build.version.release) · $(sh getprop ro.product.manufacturer) $(sh getprop ro.product.model)"
 
 # the apps
-if sh pm list packages app.noortv.kahf | grep -q kahf; then ok "the main app is installed ($(sh dumpsys package app.noortv.kahf | grep -m1 versionName | sed 's/ *versionName=//'))"
-else bad "the main app (app.noortv.kahf) is not installed: run tools/install-noor.sh"; fi
-if [ -n "$(sh pidof app.noortv.kahf)" ]; then ok "the main app is running"
-else warn "the main app is not running: adb shell am broadcast -n app.noortv.kahf/app.noortv.Reminder"; fi
+if sh pm list packages app.noortv.kahf | grep -q kahf; then ok "التطبيق الأساسي مركّب"
+else bad "التطبيق الأساسي مو مركّب. الحل: tools/install-noor.sh"; fi
+if [ -n "$(sh pidof app.noortv.kahf)" ]; then ok "التطبيق الأساسي شغّال"
+else warn "التطبيق الأساسي مو شغّال. الحل: adb shell am broadcast -n app.noortv.kahf/app.noortv.Reminder"; fi
 home=$(sh cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1)
-case "$home" in com.gathin.tvhome/*) ok "the home screen is شاشة البيت's";; *) warn "the home screen is $home";; esac
+case "$home" in com.gathin.tvhome/*) ok "الشاشة الرئيسية هي شاشة البيت";; *) warn "الشاشة الرئيسية هي $home، مو شاشة البيت";; esac
 
 # the diary
 LOG=$(sh cat /sdcard/Android/data/app.noortv.kahf/files/adhan.log)
 if [ -z "$LOG" ]; then
-  warn "no adhan diary yet (it is written from the next adhan event on)"
+  warn "لسا ما في دفتر أذان (بينكتب من أول أذان أو تنبيه جاي)"
 else
-  next=$(echo "$LOG" | grep -E "set: p=" | tail -1 | sed 's/.*set: //')
-  [ -n "$next" ] && ok "next adhan: $next"
-  fires=$(echo "$LOG" | grep -c "adhan starts")
-  ok "adhans played in the diary: $fires"
-  late=$(echo "$LOG" | grep -E "LATE|missed:" | tail -3)
-  [ -n "$late" ] && { warn "late or missed:"; echo "$late" | sed 's/^/     /'; } || ok "none late, none missed"
-  noadb=$(echo "$LOG" | grep -E "memguard|local adb: asking" | tail -1 | grep -c "no adb")
-  asked=$(echo "$LOG" | grep -E "memguard|local adb: asking" | tail -1 | grep -c "asking")
-  if [ "$asked" = "1" ]; then
-    ok "the app asked the TV for its own connection ($(echo "$LOG" | grep "local adb: asking" | tail -1 | cut -c1-11)); the next cleaning confirms it"
-  else
-  [ "$noadb" = "1" ] && warn "the app cannot reach the TV from inside (the TV forgot it): adb -s $D shell am broadcast -a app.noortv.LOCAL_ADB -n app.noortv.kahf/app.noortv.Reminder, then «Always allow» on the TV" \
-    || ok "the app reaches the TV from inside"
+  next=$(echo "$LOG" | grep -E "set: p=" | tail -1)
+  if [ -n "$next" ]; then
+    p=$(echo "$next" | sed -E 's/.*set: p=([0-9-]+).*/\1/'); at=$(echo "$next" | sed -E 's/.* at ([0-9-]+ [0-9:]{5}).*/\1/')
+    ok "الأذان الجاي: $(prayer "$p") · $at"
   fi
+  fires=$(echo "$LOG" | grep -c "adhan starts")
+  ok "عدد الأذانات بالدفتر: $fires (من $(echo "$LOG" | grep -m1 -E "^[0-9]{2}-[0-9]{2} " | cut -c1-5))"
+  late=$(echo "$LOG" | grep -E "LATE|missed:" | tail -3)
+  if [ -n "$late" ]; then warn "في أذان تأخّر أو فات:"; echo "$late" | sed 's/^/     /'
+  else ok "ولا أذان تأخّر ولا فات"; fi
+  lastadb=$(echo "$LOG" | grep -E "memguard|local adb: asking" | tail -1)
+  case "$lastadb" in
+    *"local adb: asking"*) ok "التطبيق طلب إذن الاتصال الداخلي ($(echo "$lastadb" | cut -c1-11))، والتأكيد مع أول تنظيف ذاكرة" ;;
+    *"no adb"*) warn "التطبيق مو قادر يتصل بالتلفزيون من جوّا (التلفزيون نسي الإذن). الحل: adb -s $D shell am broadcast -a app.noortv.LOCAL_ADB -n app.noortv.kahf/app.noortv.Reminder، وبعدها «السماح دائماً» على التلفزيون" ;;
+    "") ;;
+    *) ok "التطبيق متصل بالتلفزيون من جوّا" ;;
+  esac
   closed=$(echo "$LOG" | grep -E "adhan screen (covered|closed while)" | tail -3)
-  [ -n "$closed" ] && { warn "the adhan screen was covered or closed early (the sound may have gone on):"; echo "$closed" | sed 's/^/     /'; }
+  if [ -n "$closed" ]; then warn "شاشة الأذان انغطّت أو سكّرت بكير (الصوت ممكن يكون كمّل):"; echo "$closed" | sed 's/^/     /'; fi
+  philips=$(echo "$LOG" | grep -c "Philips switch-off countdown")
+  [ "$philips" -gt 0 ] && ok "عدّاد إطفاء فيليبس انجاوب $philips مرة"
 fi
 
 # permissions the adhan needs
 for op in SYSTEM_ALERT_WINDOW GET_USAGE_STATS; do
-  sh appops get app.noortv.kahf $op | grep -q allow && ok "$op allowed" || bad "$op not allowed: adb shell appops set app.noortv.kahf $op allow"
+  name=$([ "$op" = SYSTEM_ALERT_WINDOW ] && echo "الظهور فوق التطبيقات" || echo "معرفة التطبيق المفتوح")
+  if sh appops get app.noortv.kahf $op | grep -q allow; then ok "إذن $name موجود"
+  else bad "إذن $name ناقص. الحل: adb shell appops set app.noortv.kahf $op allow"; fi
 done
 
 # crashes
 crash=$(sh logcat -d -b crash | grep -E "Process: (app.noortv|com.gathin)" | sort | uniq -c)
-[ -n "$crash" ] && { bad "crashes since the TV started:"; echo "$crash" | sed 's/^/     /'; } || ok "no crashes since the TV started"
+if [ -n "$crash" ]; then bad "في انهيارات من آخر تشغيل للتلفزيون:"; echo "$crash" | sed 's/^/     /'
+else ok "ما في ولا انهيار من آخر تشغيل للتلفزيون"; fi
 
-echo "memory free: $(sh grep MemAvailable /proc/meminfo | awk '{print int($2/1024)}') MB"
+echo "الذاكرة الفاضية: $(sh grep MemAvailable /proc/meminfo | awk '{print int($2/1024)}') ميغا"
