@@ -446,13 +446,17 @@ public class Adhan extends BroadcastReceiver {
                     }
                     starting = false;
                     if (made == null) {
+                        log(app, "adhan sound failed: the TV's sound did not answer");
                         stop();
                         AdhanScreen.show(app, text, fromStandby, true);
                         return;
                     }
                     player = made;
                     player.setVolume(vol, vol);
+                    long began = android.os.SystemClock.uptimeMillis();
                     player.setOnCompletionListener(done -> {
+                        log(app, "adhan finished: played to the end ("
+                                + (android.os.SystemClock.uptimeMillis() - began) / 1000 + " s)");
                         stop();
                         removeBanner();
                         AdhanScreen.show(app, text, fromStandby, true);

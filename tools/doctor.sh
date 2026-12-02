@@ -46,6 +46,19 @@ else
   esac
   closed=$(echo "$LOG" | grep -E "adhan screen (covered|closed while)" | tail -3)
   if [ -n "$closed" ]; then warn "شاشة الأذان انغطّت أو سكّرت بكير (الصوت ممكن يكون كمّل):"; echo "$closed" | sed 's/^/     /'; fi
+  # how each of the last five adhans ended
+  echo "آخر الأذانات:"
+  echo "$LOG" | awk '
+    function out() { if (s != "") print "     " s " · " (e == "" ? "ما انوقف بزر" : e) }
+    / adhan starts: p=/ { out(); match($0, /p=-?[0-9]+/); p = substr($0, RSTART+2, RLENGTH-2)
+      n = split("الفجر الظهر العصر المغرب العشاء", P, " "); name = (p >= 0 && p <= 4) ? P[p+1] : "تجربة"
+      s = name " " substr($0, 1, 11); e = ""; t0 = $2; next }
+    s != "" && /adhan finished/ { e = "✅ كمل للآخر" }
+    s != "" && /adhan sound failed/ { e = "⛔ الصوت ما اشتغل" }
+    s != "" && /adhan screen: key/ { split(t0, a, ":"); split($2, b, ":")
+      d = (b[1]*3600 + b[2]*60 + b[3]) - (a[1]*3600 + a[2]*60 + a[3]); if (d < 0) d += 86400
+      e = "انوقف بزر بعد " d " ثانية" }
+    END { out() }' | tail -5
   philips=$(echo "$LOG" | grep -c "Philips switch-off countdown")
   [ "$philips" -gt 0 ] && ok "عدّاد إطفاء فيليبس انجاوب $philips مرة"
 fi
